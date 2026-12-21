@@ -11,14 +11,14 @@ import type {
   StoryTimelineScene,
 } from "./story-model";
 import { createStoryNodeEntryLookup, getStoryNodeEntries } from "./story-node-tree";
-import { maybeValidateStory } from "./story-validation";
+import { createStoryChoiceResolver, maybeValidateStory } from "./story-validation";
 import {
   applyStoryChoiceState,
   applyStoryNodeState,
   canEnterStoryNode,
   createInitialStoryState,
   createStorySnapshot,
-  getVisibleStoryChoices,
+  isStoryChoiceVisible,
   isStoryChoiceEnabled,
 } from "./story-state-engine";
 
@@ -107,6 +107,7 @@ export function resolveStoryPath<
 ): ResolvedStoryPath<TData, TState> {
   const story = maybeValidateStory(input);
   const nodeEntries = getStoryNodeEntries(story);
+  const choicesFor = createStoryChoiceResolver(story, nodeEntries);
   const nodeLookup = new Map(nodeEntries.map((entry) => [entry.nodeId, entry.node] as const));
   const nodes: StoryNode<TData, TState>[] = [];
   const history: StoryHistoryEntry<TData, TState>[] = [];
@@ -156,12 +157,8 @@ export function resolveStoryPath<
       });
     }
 
-    const visibleChoices = getVisibleStoryChoices(
-      story,
-      currentNode,
-      history,
-      state,
-      options.hooks,
+    const visibleChoices = choicesFor(currentNode).filter((choice) =>
+      isStoryChoiceVisible(story, currentNode, choice, history, state, options.hooks),
     );
     const selectableChoices = visibleChoices.filter((choice) =>
       isStoryChoiceEnabled(story, currentNode, choice, history, state, options.hooks),

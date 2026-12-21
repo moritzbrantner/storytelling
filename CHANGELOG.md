@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Compatibility
+
+- The optional Remotion adapter now requires Remotion 4.0.410 or later in the
+  4.x series, the first patched release for
+  [GHSA-2jqp-f4gr-44fr](https://github.com/advisories/GHSA-2jqp-f4gr-44fr) and
+  [GHSA-g6pc-6676-c23j](https://github.com/advisories/GHSA-g6pc-6676-c23j).
+  Core consumers can still omit Remotion.
+
 ### Major Changes
 
 - Make `StoryDocument` pure JSON data with strict validation by default.

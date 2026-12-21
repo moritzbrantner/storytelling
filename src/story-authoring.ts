@@ -15,7 +15,7 @@ import {
 } from "./story-graph";
 import {
   createStoryNodeLookup,
-  getStoryChoices,
+  createStoryChoiceResolver,
   validateStoryDocument,
   type StoryValidationIssue,
   type StoryValidationIssueCode,
@@ -273,13 +273,12 @@ function getChoiceTarget(choice: StoryChoice) {
 
 function collectReachableNodeIds<TData extends StoryNodeData>(story: StoryDocument<TData>) {
   const nodeLookup = createStoryNodeLookup(story);
+  const choicesFor = createStoryChoiceResolver(story);
   const reachableNodeIds: string[] = [];
   const seen = new Set<string>();
   const queue = story.openingNodeId ? [story.openingNodeId] : [];
 
-  while (queue.length > 0) {
-    const nodeId = queue.shift()!;
-
+  for (const nodeId of queue) {
     if (seen.has(nodeId)) continue;
 
     const node = nodeLookup.get(nodeId);
@@ -288,7 +287,7 @@ function collectReachableNodeIds<TData extends StoryNodeData>(story: StoryDocume
     seen.add(nodeId);
     reachableNodeIds.push(nodeId);
 
-    for (const choice of getStoryChoices(story, node)) {
+    for (const choice of choicesFor(node)) {
       if (!choice.disabled) {
         queue.push(getChoiceTarget(choice));
       }
@@ -484,7 +483,8 @@ export function analyzeStoryDraft<TData extends StoryNodeData>(
     branches = storyNodes.filter(
       (node) => (node.choices ?? []).filter((choice) => !choice.disabled).length > 1,
     );
-    endings = storyNodes.filter((node) => getStoryChoices(story, node).length === 0);
+    const choicesFor = createStoryChoiceResolver(story);
+    endings = storyNodes.filter((node) => choicesFor(node).length === 0);
   }
 
   const reachableNodeSet = new Set(reachability.reachableNodeIds);

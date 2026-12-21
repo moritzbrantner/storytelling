@@ -10,14 +10,15 @@ import type {
   StorySnapshot,
 } from "./story-model";
 import { getStoryNodeEntries } from "./story-node-tree";
-import { assertStoryDocument, getStoryChoices } from "./story-validation";
+import { assertStoryDocument, createStoryChoiceResolver } from "./story-validation";
 import {
   applyStoryChoiceState,
   applyStoryNodeState,
   canEnterStoryNode,
   createInitialStoryState,
   createStorySnapshot,
-  getSelectableStoryChoices,
+  isStoryChoiceVisible,
+  isStoryChoiceEnabled,
 } from "./story-state-engine";
 
 export type StoryGraphEdge<
@@ -83,6 +84,7 @@ export function compileStory<TData extends StoryNodeData, TState extends StorySt
   const story = assertStoryDocument(input);
   const nodeEntries = getStoryNodeEntries(story);
   const nodeLookup = new Map(nodeEntries.map((entry) => [entry.nodeId, entry.node] as const));
+  const choicesFor = createStoryChoiceResolver(story, nodeEntries);
   const compiledNodes = new Map<string, CompiledStoryNode<TData, TState>>();
   const edges: StoryGraphEdge<TData, TState>[] = [];
 
@@ -97,7 +99,7 @@ export function compileStory<TData extends StoryNodeData, TState extends StorySt
   for (const { node: source } of nodeEntries) {
     const kind = getChoiceKind(source);
 
-    for (const choice of getStoryChoices(story, source)) {
+    for (const choice of choicesFor(source)) {
       const target = nodeLookup.get(choice.target);
       if (!target) continue;
 
@@ -167,88 +169,88 @@ export function enumerateStoryPaths<
     options.hooks,
   );
 
-  const visit = (
-    node: StoryNode<TData, TState>,
-    nodes: StoryNode<TData, TState>[],
-    history: StoryHistoryEntry<TData, TState>[],
-    choiceIds: string[],
-    state: TState,
-  ) => {
-    if (paths.length >= maxPaths) return;
+  const nodes: StoryNode<TData, TState>[] = [];
+  const history: StoryHistoryEntry<TData, TState>[] = [];
+  const choiceIds: string[] = [];
+  const pending: Iterator<StoryGraphEdge<TData, TState>>[] = [];
 
-    const entry = nodeEntries.get(node.id);
-    const selectableChoices = options.includeDisabledChoices
-      ? getStoryChoices(compiledStory.story, node)
-      : getSelectableStoryChoices(compiledStory.story, node, history, state, options.hooks);
-    const selectableEdges =
-      entry?.outgoing.filter((edge) =>
-        selectableChoices.some((choice) => choice.id === edge.choice.id),
-      ) ?? [];
+  function enter(node: StoryNode<TData, TState>, state: TState, choiceId?: string) {
+    nodes.push(node);
+    history.push({
+      nodeId: node.id,
+      ...(choiceId === undefined ? {} : { choiceId }),
+      data: node.data,
+      state,
+    });
+    if (choiceId !== undefined) choiceIds.push(choiceId);
 
-    if (selectableEdges.length === 0 || nodes.length >= maxDepth) {
-      const snapshot = createStorySnapshot(node.id, history, state);
+    const outgoing = nodeEntries.get(node.id)!.outgoing;
+    let edges = outgoing;
+    if (!options.includeDisabledChoices && outgoing.length) {
+      const context = options.hooks ? history.slice() : history;
+      edges = outgoing
+        .filter(({ choice }) =>
+          isStoryChoiceVisible(compiledStory.story, node, choice, context, state, options.hooks),
+        )
+        .filter(({ choice }) =>
+          isStoryChoiceEnabled(compiledStory.story, node, choice, context, state, options.hooks),
+        );
+    }
+
+    if (!edges.length || nodes.length >= maxDepth) {
+      const snapshot = createStorySnapshot(node.id, history.slice(), state);
       paths.push({
-        nodes,
-        history,
+        nodes: nodes.slice(),
+        history: snapshot.history,
         currentNode: node,
-        completed: (entry?.outgoing.length ?? 0) === 0,
-        choiceIds,
+        completed: outgoing.length === 0,
+        choiceIds: choiceIds.slice(),
         state,
         snapshot,
       });
-      return;
+      edges = [];
+    }
+    pending.push(edges.values());
+  }
+
+  if (maxPaths <= 0) return paths;
+  enter(compiledStory.openingNode, openingState);
+  while (pending.length && paths.length < maxPaths) {
+    const next = pending[pending.length - 1].next();
+    if (next.done) {
+      pending.pop();
+      nodes.pop();
+      history.pop();
+      choiceIds.pop();
+      continue;
     }
 
-    for (const edge of selectableEdges) {
-      const choiceState = applyStoryChoiceState(
-        compiledStory.story,
-        node,
-        edge.choice,
-        history,
-        state,
-        options.hooks,
-      );
-      if (
-        !canEnterStoryNode(compiledStory.story, edge.target, history, choiceState, options.hooks)
-      ) {
-        continue;
-      }
-      const nextHistoryEntry = {
-        nodeId: edge.target.id,
-        choiceId: edge.choice.id,
-        data: edge.target.data,
-      };
-      const nextHistory = [...history, nextHistoryEntry];
-      const nextState = applyStoryNodeState(
-        compiledStory.story,
-        edge.target,
-        nextHistory,
-        choiceState,
-        options.hooks,
-      );
-      visit(
-        edge.target,
-        [...nodes, edge.target],
-        [...history, { ...nextHistoryEntry, state: nextState }],
-        [...choiceIds, edge.choice.id],
-        nextState,
-      );
+    const { source, target, choice } = next.value;
+    const state = history[history.length - 1].state!;
+    // Hooks may retain their input history. Keep the mutable DFS path private.
+    const context = options.hooks ? history.slice() : history;
+    const choiceState = applyStoryChoiceState(
+      compiledStory.story,
+      source,
+      choice,
+      context,
+      state,
+      options.hooks,
+    );
+    if (!canEnterStoryNode(compiledStory.story, target, context, choiceState, options.hooks)) {
+      continue;
     }
-  };
-
-  visit(
-    compiledStory.openingNode,
-    [compiledStory.openingNode],
-    [
-      {
-        nodeId: compiledStory.openingNode.id,
-        data: compiledStory.openingNode.data,
-        state: openingState,
-      },
-    ],
-    [],
-    openingState,
-  );
+    const nextState = options.hooks?.applyNode
+      ? applyStoryNodeState(
+          compiledStory.story,
+          target,
+          [...context, { nodeId: target.id, choiceId: choice.id, data: target.data }],
+          choiceState,
+          options.hooks,
+        )
+      : choiceState;
+    enter(target, nextState, choice.id);
+  }
 
   return paths;
 }

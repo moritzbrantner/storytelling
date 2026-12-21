@@ -3,11 +3,12 @@ import type {
   StoryDocument,
   StoryNode,
   StoryNodeData,
+  StoryNodeTreeEntry,
   StoryState,
 } from "./story-model";
 import {
   createStoryNodeLookup as createTreeStoryNodeLookup,
-  getImplicitStoryContinuationTarget,
+  createStoryContinuationLookup,
   getStoryNodeEntries,
 } from "./story-node-tree";
 
@@ -274,23 +275,34 @@ export function getStoryChoices<
   story: StoryDocument<TData, TState>,
   node: StoryNode<TData, TState>,
 ): StoryChoice<TData, TState>[] {
-  if (node.choices && node.choices.length > 0) {
-    return node.choices;
-  }
+  return createStoryChoiceResolver(story)(node);
+}
 
-  const target = getImplicitStoryContinuationTarget(story, node);
+// Scope the index to one operation so later edits are always visible.
+export function createStoryChoiceResolver<TData extends StoryNodeData, TState extends StoryState>(
+  story: StoryDocument<TData, TState>,
+  entries?: StoryNodeTreeEntry<TData, TState>[],
+) {
+  let continuations: Map<StoryNode<TData, TState>, string | undefined> | undefined;
+  return (node: StoryNode<TData, TState>): StoryChoice<TData, TState>[] => {
+    if (node.choices?.length) return node.choices;
+    let target = node.children?.[0]?.id ?? node.next;
+    if (!target) {
+      continuations ??= createStoryContinuationLookup(entries ?? getStoryNodeEntries(story));
+      target = continuations.get(node);
+    }
+    if (!target) {
+      return [];
+    }
 
-  if (!target) {
-    return [];
-  }
-
-  return [
-    {
-      id: `${node.id}__continue`,
-      label: story.labels?.continue ?? "Continue",
-      target,
-    },
-  ];
+    return [
+      {
+        id: `${node.id}__continue`,
+        label: story.labels?.continue ?? "Continue",
+        target,
+      },
+    ];
+  };
 }
 
 export function isStoryEnding<TData extends StoryNodeData, TState extends StoryState = StoryState>(
@@ -632,7 +644,7 @@ export function validateStoryDocument<
     }
   });
 
-  collectStoryGraphCycles(story, issues);
+  collectStoryGraphCycles(story, nodeEntries, issues);
 
   return issues;
 }
@@ -664,21 +676,26 @@ export function defineStory<TData extends StoryNodeData, TState extends StorySta
   return validateStory(story, options);
 }
 
-function collectStoryGraphCycles<TData extends StoryNodeData>(
-  story: StoryDocument<TData>,
+function collectStoryGraphCycles<TData extends StoryNodeData, TState extends StoryState>(
+  story: StoryDocument<TData, TState>,
+  entries: StoryNodeTreeEntry<TData, TState>[],
   issues: StoryValidationIssue[],
 ) {
-  const nodeLookup = createStoryNodeLookup(story);
+  const nodeLookup = new Map(entries.map(({ node }) => [node.id, node]));
+  const choicesFor = createStoryChoiceResolver(story, entries);
   const visiting = new Set<string>();
   const visited = new Set<string>();
   const cycleKeys = new Set<string>();
+  const stack: { nodeId: string; choices: Iterator<StoryChoice<TData, TState>> }[] = [];
 
-  const visit = (nodeId: string, trail: string[]) => {
-    if (visited.has(nodeId)) return;
+  function enter(nodeId: string) {
+    const node = nodeLookup.get(nodeId);
+    if (!node || visited.has(nodeId)) return;
     if (visiting.has(nodeId)) {
-      const cycleTrail = [...trail, nodeId];
-      const cycleKey = cycleTrail.join(" -> ");
-
+      // Only a back edge needs a copy of the complete diagnostic trail.
+      const trail = stack.map((frame) => frame.nodeId);
+      trail.push(nodeId);
+      const cycleKey = trail.join(" -> ");
       if (!cycleKeys.has(cycleKey)) {
         cycleKeys.add(cycleKey);
         addIssue(issues, {
@@ -687,31 +704,28 @@ function collectStoryGraphCycles<TData extends StoryNodeData>(
           path: "nodes",
           storyId: getStoryId(story),
           nodeId,
-          trail: cycleTrail,
+          trail,
         });
       }
-
       return;
     }
-
-    const node = nodeLookup.get(nodeId);
-    if (!node) {
-      visited.add(nodeId);
-      return;
-    }
-
     visiting.add(nodeId);
+    stack.push({ nodeId, choices: choicesFor(node).values() });
+  }
 
-    for (const choice of getStoryChoices(story, node)) {
-      visit(choice.target, [...trail, nodeId]);
+  for (const { node } of entries) {
+    enter(node.id);
+    while (stack.length) {
+      const frame = stack[stack.length - 1];
+      const next = frame.choices.next();
+      if (next.done) {
+        visiting.delete(frame.nodeId);
+        visited.add(frame.nodeId);
+        stack.pop();
+      } else {
+        enter(next.value.target);
+      }
     }
-
-    visiting.delete(nodeId);
-    visited.add(nodeId);
-  };
-
-  for (const { node } of getStoryNodeEntries(story)) {
-    visit(node.id, []);
   }
 }
 
