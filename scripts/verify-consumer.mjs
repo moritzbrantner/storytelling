@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readPackReport } from "./pack-report.mjs";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const packageJson = JSON.parse(readFileSync(path.join(packageRoot, "package.json"), "utf8"));
@@ -37,13 +38,12 @@ const removePeers = (names) => {
 };
 
 try {
-  // npm 10 runs `prepare` despite --ignore-scripts; its output precedes the JSON report.
   const packOutput = execFileSync("npm", ["pack", "--ignore-scripts", "--json"], {
     cwd: packageRoot,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
   });
-  const [packageMetadata] = JSON.parse(packOutput.slice(packOutput.lastIndexOf("\n[") + 1));
+  const packageMetadata = readPackReport(packOutput, packageJson);
 
   packageTarballPath = path.join(packageRoot, packageMetadata.filename);
 
