@@ -114,6 +114,12 @@ New story documents should satisfy the default strict contract.
 
 Use `compileStory()` and `enumerateStoryPaths()` when an authoring UI needs graph
 metadata, branch lists, endings, or all selectable routes through a document.
+Routes follow depth-first choice order. Set `maxDepth` to limit the number of nodes
+per route and `maxPaths` to limit returned routes (default 1,000). Once the path
+budget is met, enumeration stops before applying reducers to remaining siblings.
+Hooks can retain the history array they receive. Traversal copies those arrays
+for hooks, so requesting history at every step of a long route costs more than
+enumerating it without hooks.
 
 ### Authoring toolkit
 

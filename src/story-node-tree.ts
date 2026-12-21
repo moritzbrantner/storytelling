@@ -83,71 +83,20 @@ export function getStoryNodeEntry<
   return entry;
 }
 
-function getNextSiblingEntry<TData extends StoryNodeData, TState extends StoryState = StoryState>(
-  entries: StoryNodeTreeEntry<TData, TState>[],
-  entry: StoryNodeTreeEntry<TData, TState>,
-) {
-  const siblingIndexPath = [...entry.indexPath];
-  const lastIndex = siblingIndexPath[siblingIndexPath.length - 1];
-
-  if (lastIndex === undefined) {
-    return undefined;
-  }
-
-  siblingIndexPath[siblingIndexPath.length - 1] = lastIndex + 1;
-
-  return entries.find(
-    (candidate) =>
-      candidate.indexPath.length === siblingIndexPath.length &&
-      candidate.indexPath.every((value, index) => value === siblingIndexPath[index]),
-  );
-}
-
-function getParentEntry<TData extends StoryNodeData, TState extends StoryState = StoryState>(
-  entries: StoryNodeTreeEntry<TData, TState>[],
-  entry: StoryNodeTreeEntry<TData, TState>,
-) {
-  const parentIndexPath = entry.indexPath.slice(0, -1);
-
-  if (parentIndexPath.length === 0) {
-    return undefined;
-  }
-
-  return entries.find(
-    (candidate) =>
-      candidate.indexPath.length === parentIndexPath.length &&
-      candidate.indexPath.every((value, index) => value === parentIndexPath[index]),
-  );
-}
-
-export function getImplicitStoryContinuationTarget<
+// A child continues to its next sibling, or inherits the continuation after
+// its parent. Top-level nodes never advance to their siblings implicitly.
+export function createStoryContinuationLookup<
   TData extends StoryNodeData,
-  TState extends StoryState = StoryState,
->(story: StoryDocument<TData, TState>, node: StoryNode<TData, TState>): string | undefined {
-  if (node.children?.[0]) {
-    return node.children[0].id;
+  TState extends StoryState,
+>(entries: StoryNodeTreeEntry<TData, TState>[]) {
+  const targets = new Map<StoryNode<TData, TState>, string | undefined>();
+  const parents: StoryNode<TData, TState>[] = [];
+  for (const { node, depth, indexPath } of entries) {
+    const parent = parents[depth - 1];
+    const sibling = parent?.children?.[indexPath[depth] + 1];
+    const inherited = parent?.id ? (sibling?.id ?? targets.get(parent)) : undefined;
+    targets.set(node, node.next || inherited);
+    parents[depth] = node;
   }
-
-  if (node.next) {
-    return node.next;
-  }
-
-  const entries = getStoryNodeEntries(story);
-  let currentEntry = entries.find((entry) => entry.node === node);
-
-  while (currentEntry?.parentNodeId) {
-    const nextSibling = getNextSiblingEntry(entries, currentEntry);
-    if (nextSibling) {
-      return nextSibling.nodeId;
-    }
-
-    const parentEntry = getParentEntry(entries, currentEntry);
-    if (parentEntry?.node.next) {
-      return parentEntry.node.next;
-    }
-
-    currentEntry = parentEntry;
-  }
-
-  return undefined;
+  return targets;
 }
