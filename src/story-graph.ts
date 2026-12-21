@@ -178,9 +178,9 @@ export function enumerateStoryPaths<
     nodes.push(node);
     history.push({
       nodeId: node.id,
+      ...(choiceId === undefined ? {} : { choiceId }),
       data: node.data,
       state,
-      ...(choiceId === undefined ? {} : { choiceId }),
     });
     if (choiceId !== undefined) choiceIds.push(choiceId);
 

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   resolveStoryPath,
+  serializeStorySnapshot,
   enumerateStoryPaths,
   validateStoryDocument,
   type StoryDocument,
@@ -119,4 +120,14 @@ test("depth limits keep independent histories on branches that share a target", 
     [false, { color: "blue", depth: 2 }],
   ]);
   expect(paths.map(({ snapshot }) => snapshot.history[1].choiceId)).toEqual(["red", "blue"]);
+});
+
+test("enumerating a route preserves the serialized history used in story links", () => {
+  const story = chain(2);
+  story.nodes[1].data = { step: 2 };
+  const [path] = enumerateStoryPaths(story);
+  const resolved = resolveStoryPath(story, { autoAdvanceLinearNodes: true });
+  expect(serializeStorySnapshot(path.snapshot)).toEqual(
+    serializeStorySnapshot({ ...path.snapshot, history: resolved.history }),
+  );
 });
