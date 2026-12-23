@@ -385,7 +385,9 @@ function applySingleStoryPatch<TData extends StoryNodeData>(
       const targetLength = patch.parentNodeId
         ? (targetParentEntry?.node.children?.length ?? 0)
         : story.nodes.length;
-      assertMoveTargetIndex(patch.index, targetLength, "Story node");
+      // A node from another parent adds a slot, so it may also go last or into an empty parent.
+      const isSameParent = currentEntry.parentNodeId === (patch.parentNodeId || undefined);
+      assertMoveTargetIndex(patch.index, targetLength + (isSameParent ? 0 : 1), "Story node");
       const removedResult = removeNodeFromTree(story.nodes, patch.nodeId);
       if (!removedResult.removed) {
         if (options.onMissing === "ignore") return story;

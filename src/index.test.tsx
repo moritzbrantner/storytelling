@@ -1528,6 +1528,30 @@ describe("@moritzbrantner/storytelling", () => {
       "ending",
     ]);
 
+    const intoLeaf = applyStoryPatch(withChild, {
+      type: "move-node",
+      nodeId: "chapter-scene-c",
+      parentNodeId: "chapter-scene-a",
+      index: 0,
+    });
+    const appended = applyStoryPatch(withChild, {
+      type: "move-node",
+      nodeId: "chapter-scene-c",
+      index: 2,
+    });
+
+    expect(
+      getStoryNodeEntries(intoLeaf).find((entry) => entry.nodeId === "chapter-scene-c")
+        ?.parentNodeId,
+    ).toBe("chapter-scene-a");
+    expect(appended.nodes.map((node) => node.id)).toEqual(["chapter", "ending", "chapter-scene-c"]);
+    expect(() =>
+      applyStoryPatch(withChild, { type: "move-node", nodeId: "chapter-scene-c", index: 3 }),
+    ).toThrow("Story node move target index 3 is out of range");
+    expect(() =>
+      applyStoryPatch(withChild, { type: "move-node", nodeId: "chapter", index: 2 }),
+    ).toThrow("Story node move target index 2 is out of range");
+
     const removedParent = applyStoryPatch(withChild, {
       type: "remove-node",
       nodeId: "chapter",
