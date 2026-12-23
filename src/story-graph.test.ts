@@ -5,6 +5,7 @@ import {
   enumerateStoryPaths,
   validateStoryDocument,
   type StoryDocument,
+  type StoryNodeData,
 } from "./core";
 
 function chain(length: number): StoryDocument {
@@ -130,4 +131,47 @@ test("enumerating a route preserves the serialized history used in story links",
   expect(serializeStorySnapshot(path.snapshot)).toEqual(
     serializeStorySnapshot({ ...path.snapshot, history: resolved.history }),
   );
+});
+
+test("reducers that edit their state argument do not rewrite history or the input snapshot", () => {
+  type Coins = { coins: number };
+  const story: StoryDocument<StoryNodeData, Coins> = {
+    id: "coins",
+    title: "Coins",
+    openingNodeId: "start",
+    initialState: { coins: 0 },
+    nodes: [
+      {
+        id: "start",
+        title: "Start",
+        choices: [
+          { id: "earn", label: "Earn", target: "shop" },
+          { id: "leave", label: "Leave", target: "exit" },
+        ],
+      },
+      { id: "shop", title: "Shop" },
+      { id: "exit", title: "Exit" },
+    ],
+  };
+  const hooks = {
+    applyChoice: ({ state }: { state: Coins }) => {
+      state.coins += 1;
+      return state;
+    },
+  };
+
+  const opening = resolveStoryPath(story, { hooks });
+  const first = resolveStoryPath(story, { hooks, snapshot: opening.snapshot, choose: "earn" });
+  const second = resolveStoryPath(story, { hooks, snapshot: opening.snapshot, choose: "earn" });
+
+  expect(opening.snapshot.state).toEqual({ coins: 0 });
+  expect(first.state).toEqual({ coins: 1 });
+  expect(second.state).toEqual({ coins: 1 });
+  expect(
+    resolveStoryPath(story, { hooks, routeChoiceIds: ["earn"] }).history.map(({ state }) => state),
+  ).toEqual([{ coins: 0 }, { coins: 1 }]);
+  expect(enumerateStoryPaths(story, { hooks }).map(({ state }) => state)).toEqual([
+    { coins: 1 },
+    { coins: 1 },
+  ]);
 });

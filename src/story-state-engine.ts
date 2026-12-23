@@ -138,10 +138,10 @@ export function applyStoryChoiceState<TData extends StoryNodeData, TState extend
     return state;
   }
 
-  const previousState = cloneStoryState(state);
+  // `state` also belongs to the history and the input snapshot; reducers get their own copy to edit.
   const hookContext = {
-    ...createPredicateContext(story, node, history, state, choice),
-    previousState,
+    ...createPredicateContext(story, node, history, cloneStoryState(state), choice),
+    previousState: state,
   };
 
   return hooks.applyChoice(hookContext);
@@ -158,10 +158,9 @@ export function applyStoryNodeState<TData extends StoryNodeData, TState extends 
     return state;
   }
 
-  const previousState = cloneStoryState(state);
   const context = {
-    ...createPredicateContext(story, node, history, state),
-    previousState,
+    ...createPredicateContext(story, node, history, cloneStoryState(state)),
+    previousState: state,
   };
 
   return hooks.applyNode(context);
