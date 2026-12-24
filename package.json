@@ -66,7 +66,7 @@
     "react": ">=19.0.0 <19.4.0",
     "react-dom": ">=19.0.0 <19.4.0",
     "remotion": "^4.0.410",
-    "three": ">=0.180.0 <0.188.0"
+    "three": ">=0.180.0 <0.189.0"
   },
   "peerDependenciesMeta": {
     "@react-three/fiber": {
@@ -93,23 +93,23 @@
     "@types/node": "25.9.13",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@types/three": "0.187.0",
+    "@types/three": "0.188.0",
     "@vitejs/plugin-react": "6.3.1",
     "@vitest/coverage-istanbul": "4.1.12",
     "@vitest/coverage-v8": "4.1.12",
     "fast-check": "4.11.1",
     "jsdom": "29.1.1",
-    "oxfmt": "0.83.0",
-    "oxlint": "1.98.0",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "remotion": "4.0.550",
+    "remotion": "4.0.551",
     "tailwindcss": "4.3.5",
-    "three": "0.187.0",
+    "three": "0.188.0",
     "tinybench": "6.2.5",
     "tsup": "8.5.1",
     "typescript": "6.0.3",
-    "vite": "8.4.4",
+    "vite": "8.4.5",
     "vitest": "4.1.12"
   },
   "scripts": {
